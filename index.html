@@ -130,7 +130,7 @@ html, body {
   <!-- 整段画面（蓝色粒子 → 粉色礼物盒 → 粉色圣诞树 → 丝带/爱心/手写文字）
        均由用户提供的 star-tree-source 原代码渲染，网页不重绘任何树或文字。 -->
   <video id="film" playsinline preload="auto" poster="assets/opening-poster.jpg">
-    <source src="assets/final.mp4?v=2" type="video/mp4">
+    <source src="assets/final.mp4?v=3" type="video/mp4">
   </video>
   <audio id="bgm" loop preload="auto" src="assets/loop-music.m4a"></audio>
   <canvas id="fx"></canvas>
@@ -418,14 +418,28 @@ function replay() {
   film.play().catch(() => {});
 }
 
-/* ---------- 密码门：输对 51211 才开启 ---------- */
-const PASSCODE = "51211";
+/* ---------- 密码门：PBKDF2 不可逆校验，源码里不出现明文密码 ---------- */
+const PASS_SALT = "xmas-yzt-2026-v1";
+const PASS_HASH = "7aad176cf3e02f273ed48af3ba6042b7ce5a21493173f749dd0fc29d2de58e36";
 const passcode = $("#passcode");
 const gateMsg = $("#gateMsg");
-function tryUnlock() {
-  if (gate.classList.contains("hidden")) return;
+let unlocking = false;
+async function derive(v) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(v), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: enc.encode(PASS_SALT), iterations: 120000, hash: "SHA-256" },
+    key, 256);
+  return Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function tryUnlock() {
+  if (gate.classList.contains("hidden") || unlocking) return;
+  unlocking = true;
   const v = (passcode.value || "").trim();
-  if (v === PASSCODE) {
+  let ok = false;
+  try { ok = !!v && (await derive(v)) === PASS_HASH; } catch (e) { ok = false; }
+  unlocking = false;
+  if (ok) {
     gateMsg.classList.remove("show");
     passcode.blur();
     startShow(false);
