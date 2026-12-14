@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<title>专属于你的圣诞树</title>
+<style>
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: #05040a; overflow: hidden;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "STKaiti", "KaiTi", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#app { position: relative; width: 100%; height: 100%; background: #05040a; }
+
+/* 画面完全来自 star-tree-source 原代码渲染的成片，未做任何重绘 */
+#film {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; display: block; background: #05040a;
+}
+#fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ---- 开启页 ---- */
+#gate {
+  position: absolute; inset: 0; z-index: 30; display: flex;
+  align-items: center; justify-content: center; flex-direction: column;
+  background: radial-gradient(circle at 50% 45%, #18101e 0%, #05040a 68%);
+  transition: opacity .9s ease;
+}
+#gate.hidden { opacity: 0; pointer-events: none; }
+#gate .g-title {
+  font-size: clamp(28px, 3.6vw, 64px); color: #F7CDDB; letter-spacing: .14em;
+  text-shadow: 0 0 30px rgba(255, 140, 190, .4);
+  font-family: "STKaiti", "KaiTi", "MaShanZheng", serif;
+}
+/* 标题下的小字取消，改为密码输入 */
+#gate .g-lock {
+  margin-top: 34px; display: flex; flex-direction: column; align-items: center;
+}
+#passcode {
+  width: min(320px, 76vw); padding: 12px 18px;
+  font-family: inherit; font-size: clamp(15px, 1.3vw, 22px);
+  text-align: center; letter-spacing: .5em; text-indent: .5em;
+  color: #fff2f7; background: rgba(255, 140, 190, .08);
+  border: 1px solid rgba(255, 160, 205, .45); border-radius: 999px;
+  outline: none; -webkit-appearance: none; appearance: none;
+  transition: border-color .3s, box-shadow .3s, background .3s;
+}
+#passcode::placeholder {
+  color: rgba(226, 196, 214, .62); letter-spacing: .16em; text-indent: .16em;
+  font-size: .84em;
+}
+#passcode::selection { background: rgba(255, 140, 190, .32); color: #fff2f7; }
+#passcode:focus {
+  border-color: rgba(255, 175, 215, .9);
+  box-shadow: 0 0 28px rgba(255, 140, 190, .22);
+  background: rgba(255, 140, 190, .13);
+}
+#gate .g-msg {
+  margin-top: 14px; min-height: 1.5em;
+  font-size: clamp(12px, 1.05vw, 18px); letter-spacing: .14em;
+  color: #FFC7DA; opacity: 0; transition: opacity .3s;
+}
+#gate .g-msg.show { opacity: 1; }
+#gate.shake .g-lock { animation: gshake .42s ease; }
+@keyframes gshake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+#start {
+  margin-top: 34px; padding: 14px 52px; font-family: inherit;
+  font-size: clamp(16px, 1.4vw, 26px); letter-spacing: .3em;
+  color: #fff2f7; background: rgba(255, 140, 190, .12);
+  border: 1px solid rgba(255, 160, 205, .5); border-radius: 999px;
+  cursor: pointer; transition: background .3s, transform .3s, box-shadow .3s;
+}
+#start:hover { background: rgba(255, 140, 190, .26); transform: translateY(-2px); box-shadow: 0 0 32px rgba(255, 140, 190, .3); }
+
+/* ---- 底部控件 ---- */
+#bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  opacity: 0; pointer-events: none; transition: opacity 1s ease;
+  background: linear-gradient(0deg, rgba(5,4,10,.72), rgba(5,4,10,0));
+}
+.playing #bar { opacity: 1; }
+.playing #bar button { pointer-events: auto; }
+#bar .btn {
+  background: rgba(255, 190, 220, .07); border: 1px solid rgba(255, 190, 220, .22);
+  color: rgba(240, 210, 226, .8); border-radius: 999px;
+  padding: 7px 18px; font-size: clamp(11px, .9vw, 16px);
+  letter-spacing: .12em; cursor: pointer; font-family: inherit;
+  transition: background .25s, color .25s;
+}
+#bar .btn:hover { background: rgba(255, 190, 220, .16); color: #fff0f6; }
+#bar .hint { font-size: clamp(10px, .82vw, 15px); letter-spacing: .14em; color: rgba(226, 196, 214, .45); }
+
+#progress {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px; z-index: 11;
+  background: rgba(255, 255, 255, .07); opacity: 0; transition: opacity .8s ease;
+}
+.playing #progress { opacity: 1; }
+#progress i {
+  display: block; height: 100%; width: 0;
+  background: linear-gradient(90deg, rgba(150, 175, 255, .55), rgba(255, 200, 230, .95));
+  box-shadow: 0 0 10px rgba(220, 190, 240, .6);
+}
+
+@media (max-aspect-ratio: 9/10) {
+  #gate .g-title { font-size: 8.4vw; }
+  #gate .g-lock { margin-top: 8vw; }
+  #passcode { width: 68vw; padding: 3.4vw 5vw; font-size: 4.6vw; }
+  #gate .g-msg { font-size: 3vw; margin-top: 3.4vw; }
+  #start { margin-top: 8vw; padding: 3.4vw 12vw; font-size: 4.4vw; }
+  #bar { flex-wrap: wrap; gap: 2.6vw; padding-bottom: calc(4vw + env(safe-area-inset-bottom)); }
+  #bar .btn { font-size: 3vw; padding: 1.8vw 4vw; }
+  #bar .hint { font-size: 2.6vw; width: 100%; text-align: center; order: 3; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 整段画面（蓝色粒子 → 粉色礼物盒 → 粉色圣诞树 → 丝带/爱心/手写文字）
+       均由用户提供的 star-tree-source 原代码渲染，网页不重绘任何树或文字。 -->
+  <video id="film" playsinline preload="auto" poster="assets/opening-poster.jpg">
+    <source src="assets/final.mp4?v=2" type="video/mp4">
+  </video>
+  <audio id="bgm" loop preload="auto" src="assets/loop-music.m4a"></audio>
+  <canvas id="fx"></canvas>
+
+  <div id="bar">
+    <button id="replay" class="btn">重播</button>
+    <button id="skipintro" class="btn">跳过开场</button>
+    <button id="sound" class="btn">音乐 开</button>
+  </div>
+  <div id="progress"><i></i></div>
+
+  <div id="gate">
+    <div class="g-title">专属于你的圣诞树</div>
+    <div class="g-lock">
+      <input id="passcode" type="password" inputmode="numeric" pattern="[0-9]*"
+             maxlength="5" autocomplete="off" spellcheck="false"
+             placeholder="请输入密码" aria-label="密码">
+      <div class="g-msg" id="gateMsg" role="status" aria-live="polite"></div>
+    </div>
+    <button id="start">开启</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const film = $("#film");
+const bgm = $("#bgm");
+const gate = $("#gate");
+const fx = $("#fx"), fctx = fx.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+
+function layout() {
+  W = innerWidth; H = innerHeight;
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  fx.width = Math.round(W * DPR); fx.height = Math.round(H * DPR);
+  fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener("resize", layout);
+layout();
+
+/* ---------- 点击：轻巧柔和的五彩烟花（覆盖层，不改视频画面） ---------- */
+const TAU2 = Math.PI * 2;
+const rockets = [], sparks = [], rings = [], flashes = [];
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+function explode(x, y, hue, power) {
+  const n = 70 + Math.floor(Math.random() * 26);
+  // 一朵以一个主色为基调，带一点邻色与少量暖白，柔和不刺眼
+  const hues = [hue, hue + 26, hue - 26, hue + 160];
+  for (let i = 0; i < n; i++) {
+    // 角度抖动大一点，炸开更自然，不会是规整的完美圆环
+    const a = (i / n) * TAU2 + (Math.random() - 0.5) * 0.52;
+    const v = (112 + Math.random() * 215) * power;
+    const roll = Math.random();
+    const h = roll < 0.16 ? 42 : hues[Math.floor(Math.random() * hues.length)];
+    const pale = roll < 0.16;
+    sparks.push({
+      x, y, px: x, py: y,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      hue: h, pale,
+      life: 1.15 + Math.random() * 1.0, max: 2.15,
+      size: 1.4 + Math.random() * 1.6,
+      tw: Math.random() * TAU2,
+      split: Math.random() < 0.08, splitDone: false
+    });
+  }
+  rings.push({ x, y, r: 4, life: 0.50, max: 0.50, hue });
+  flashes.push({ x, y, life: 0.30, max: 0.30, hue });
+  if (sparks.length > 1200) sparks.splice(0, sparks.length - 1200);
+}
+
+function launch(tx, ty, hue) {
+  rockets.push({
+    x: tx + (Math.random() - 0.5) * 70, y: H + 16,
+    target: Math.max(80, ty - 20 - Math.random() * 90),
+    vx: (Math.random() - 0.5) * 30,
+    vy: -(300 + Math.random() * 110),
+    hue, trail: []
+  });
+}
+
+let fxEpoch = 0;
+addEventListener("pointerdown", (e) => {
+  if (gate.classList.contains("hidden") === false) return;
+  if (e.target.closest("button")) return;
+  // 雪夜开场动画期间不放烟花，等粉色圣诞树出现后才允许点击绽放
+  if (phase === "intro") return;
+  const x = e.clientX, y = e.clientY, ep = fxEpoch;
+  const base = Math.random() * 360;
+  explode(x, y, base, 1.0);
+  // 只再补一朵，稍后错开绽放，画面不拥挤
+  setTimeout(() => {
+    if (ep === fxEpoch) explode(x + (Math.random() - 0.5) * 110, y + (Math.random() - 0.5) * 80, base + 140, 0.80);
+  }, 190);
+  // 一枚火箭升空，半空二次绽放
+  launch(W * (0.22 + Math.random() * 0.56), H * (0.24 + Math.random() * 0.26), Math.random() * 360);
+});
+
+function clearFx() {
+  fxEpoch++;
+  rockets.length = 0; sparks.length = 0; rings.length = 0; flashes.length = 0;
+}
+
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+  last = now;
+  fctx.clearRect(0, 0, W, H);
+  fctx.globalCompositeOperation = "lighter";
+
+  // 升空火箭与尾迹
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    r.x += r.vx * dt; r.y += r.vy * dt; r.vy += 130 * dt;
+    r.trail.push(r.x, r.y);
+    if (r.trail.length > 16) r.trail.splice(0, 2);
+    for (let j = 0; j < r.trail.length - 2; j += 2) {
+      const k = j / r.trail.length;
+      fctx.strokeStyle = `hsla(${r.hue}, 90%, ${64 + 16 * k}%, ${0.06 + 0.34 * k})`;
+      fctx.lineWidth = 0.8 + 1.3 * k;
+      fctx.beginPath();
+      fctx.moveTo(r.trail[j], r.trail[j + 1]);
+      fctx.lineTo(r.trail[j + 2], r.trail[j + 3]);
+      fctx.stroke();
+    }
+    fctx.fillStyle = "rgba(255, 246, 250, 0.85)";
+    fctx.beginPath(); fctx.arc(r.x, r.y, 1.6, 0, TAU2); fctx.fill();
+    if (r.y <= r.target || r.vy > -40) {
+      explode(r.x, r.y, r.hue, 0.72);
+      rockets.splice(i, 1);
+    }
+  }
+
+  // 爆炸粒子：拖尾、重力、闪烁、少量二次碎星
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.life -= dt;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    s.px = s.x; s.py = s.y;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.vy += 70 * dt;
+    s.vx *= 0.986; s.vy *= 0.986;
+    const k = clamp01(s.life / s.max);
+    const flick = 0.72 + 0.28 * Math.sin(s.tw + now * 0.021);
+    // 让尾巴自然淡出，不设亮度下限，避免"硬停"的塑料感
+    const a = Math.pow(k, 0.80) * flick * 0.98;
+    const light = s.pale ? 88 : 60 + 15 * k;
+    const sat = s.pale ? 26 : 88;
+    const col = `hsla(${s.hue}, ${sat}%, ${light}%, ${a})`;
+    const tail = 0.075;
+    fctx.strokeStyle = col;
+    fctx.lineWidth = Math.max(0.9, s.size * k * 1.1);
+    fctx.beginPath();
+    fctx.moveTo(s.x - s.vx * tail, s.y - s.vy * tail);
+    fctx.lineTo(s.x, s.y);
+    fctx.stroke();
+    // 柔和小圆点，不再用白色方块硬芯
+    const sz = Math.max(0.9, s.size * k * 1.0);
+    fctx.fillStyle = `rgba(255, 250, 252, ${a * 0.30})`;
+    fctx.beginPath(); fctx.arc(s.x, s.y, sz * 0.5, 0, TAU2); fctx.fill();
+    if (s.split && !s.splitDone && k < 0.52) {
+      s.splitDone = true;
+      for (let j = 0; j < 3; j++) {
+        const a2 = Math.random() * TAU2, v2 = 26 + Math.random() * 54;
+        sparks.push({
+          x: s.x, y: s.y, px: s.x, py: s.y,
+          vx: Math.cos(a2) * v2, vy: Math.sin(a2) * v2,
+          hue: s.hue + (Math.random() * 40 - 20), pale: false,
+          life: 0.4 + Math.random() * 0.35, max: 0.75,
+          size: 0.7, tw: Math.random() * TAU2, split: false, splitDone: true
+        });
+      }
+    }
+  }
+
+  // 轻薄冲击波光环
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i];
+    r.life -= dt; r.r += 200 * dt;
+    if (r.life <= 0) { rings.splice(i, 1); continue; }
+    const k = clamp01(r.life / r.max);
+    fctx.strokeStyle = `hsla(${r.hue}, 90%, 78%, ${k * 0.38})`;
+    fctx.lineWidth = 1.0 + 2.5 * k;
+    fctx.beginPath(); fctx.arc(r.x, r.y, r.r, 0, TAU2); fctx.stroke();
+  }
+
+  // 爆点柔光
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const f = flashes[i];
+    f.life -= dt;
+    if (f.life <= 0) { flashes.splice(i, 1); continue; }
+    const k = clamp01(f.life / f.max);
+    const rad = 20 + 74 * (1 - k);
+    const g = fctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rad);
+    g.addColorStop(0, `hsla(${f.hue}, 90%, 90%, ${0.40 * k})`);
+    g.addColorStop(0.30, `hsla(${f.hue}, 90%, 68%, ${0.18 * k})`);
+    g.addColorStop(1, `hsla(${f.hue}, 90%, 60%, 0)`);
+    fctx.fillStyle = g;
+    fctx.beginPath(); fctx.arc(f.x, f.y, rad, 0, TAU2); fctx.fill();
+  }
+
+  fctx.globalCompositeOperation = "source-over";
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---------- 播放流程 ----------
+   雪夜开场只播一次；之后画面在「树已完整成型」的区间无限循环，永不停止。
+   主画面配乐由独立 audio 循环播放，视频音轨静音 —— 循环跳回时音乐不会断开。 */
+const params = new URLSearchParams(location.search);
+const INTRO_END = 12.5;                 // 开场结束 / 粉色礼物盒衔接点
+const DURATION_FALLBACK = 53.0;         // final.mp4 时长：29s 开场+成树 / 24s 无缝循环段
+// steady（默认）：循环 29–53s。树绕垂直轴顺时针单调转满 360°，绝不回头、不停顿；
+//   末帧角度与首帧相差整 2π（画面逐像素一致），跳回时零跳变。
+//   树冠用镜像周期展开图做线性相位平移：无硬翻面、无折叠、无横带、无静止帧；
+//   轮廓/层次/亮片由原图软掩膜保持，只有丝带与亮片单向绕柱行进，全程清晰。
+// main（?loop=main）：循环整段主画面（礼盒→成树→文字），每轮重新演绎一次
+const LOOP_START = params.get("loop") === "main" ? INTRO_END : 29.0;
+
+let soundOn = true;
+let phase = "intro";                    // intro | main
+let looping = false;
+let segStart = 0;
+let lastLoopSeek = 0;
+bgm.volume = 1;
+
+function fadeBgmIn() {
+  bgm.volume = 0;
+  const t0 = performance.now();
+  (function step(now) {
+    const k = Math.max(0, Math.min(1, (now - t0) / 600));
+    bgm.volume = k;
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+
+function enterMain() {
+  if (phase === "main") return;
+  phase = "main";
+  film.muted = true;                    // 交给独立循环音轨
+  if (soundOn) {
+    try { bgm.currentTime = 0; } catch (e) {}
+    fadeBgmIn();
+    bgm.play().catch(() => {});
+  }
+}
+
+function backToIntro() {
+  phase = "intro"; looping = false; segStart = 0;
+  bgm.pause();
+  try { bgm.currentTime = 0; } catch (e) {}
+  film.muted = !soundOn;
+}
+
+function startShow(muted) {
+  gate.classList.add("hidden");
+  document.body.classList.add("playing");
+  soundOn = !muted;
+  film.muted = !soundOn;
+  $("#sound").textContent = soundOn ? "音乐 开" : "音乐 关";
+  // 用户手势内预热 audio，避免移动端在 12.5s 后延迟 play 被拦截
+  if (soundOn) {
+    bgm.volume = 0;
+    const p = bgm.play();
+    if (p && p.then) p.then(() => {
+      bgm.pause();
+      try { bgm.currentTime = 0; } catch (e) {}
+      bgm.volume = 1;
+    }).catch(() => { bgm.volume = 1; });
+  }
+  const p = film.play();
+  if (p && p.catch) p.catch(() => {
+    // 浏览器拦截带声播放时静音重试，保证画面一定能出来
+    film.muted = true;
+    film.play().catch(() => {});
+  });
+}
+
+function replay() {
+  clearFx();
+  backToIntro();
+  try { film.currentTime = 0; } catch (e) {}
+  document.body.classList.add("playing");
+  film.play().catch(() => {});
+}
+
+/* ---------- 密码门：输对 51211 才开启 ---------- */
+const PASSCODE = "51211";
+const passcode = $("#passcode");
+const gateMsg = $("#gateMsg");
+function tryUnlock() {
+  if (gate.classList.contains("hidden")) return;
+  const v = (passcode.value || "").trim();
+  if (v === PASSCODE) {
+    gateMsg.classList.remove("show");
+    passcode.blur();
+    startShow(false);
+    return;
+  }
+  gateMsg.textContent = v ? "密码不对哦，再试一次" : "先输入密码吧";
+  gateMsg.classList.add("show");
+  gate.classList.remove("shake");
+  void gate.offsetWidth;                 // 重启动画，连错也能再抖一下
+  gate.classList.add("shake");
+  passcode.focus();
+  // 不做整段选中（会出现一块突兀的色块），光标停在末尾方便改最后一位
+  const n = passcode.value.length;
+  try { passcode.setSelectionRange(n, n); } catch (e) {}
+}
+$("#start").addEventListener("click", tryUnlock);
+passcode.addEventListener("input", () => {
+  const clean = passcode.value.replace(/\D/g, "").slice(0, 5);
+  if (clean !== passcode.value) passcode.value = clean;
+  gateMsg.classList.remove("show");
+});
+$("#replay").addEventListener("click", replay);
+$("#skipintro").addEventListener("click", () => {
+  try { film.currentTime = INTRO_END + 0.02; } catch (e) {}
+  enterMain();
+  film.play().catch(() => {});
+});
+$("#sound").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("#sound").textContent = soundOn ? "音乐 开" : "音乐 关";
+  if (phase === "intro") {
+    film.muted = !soundOn;
+  } else if (soundOn) {
+    bgm.volume = 1;
+    bgm.play().catch(() => {});
+  } else {
+    bgm.pause();
+  }
+});
+addEventListener("keydown", (e) => {
+  if (gate.classList.contains("hidden") === false) {
+    if (e.code === "Enter") { e.preventDefault(); tryUnlock(); }
+    return;
+  }
+  if (e.key === "r" || e.key === "R") replay();
+  else if (e.code === "Space") {
+    e.preventDefault();
+    if (film.paused) film.play().catch(() => {}); else film.pause();
+  } else if (e.key === "f" || e.key === "F") {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+});
+
+film.addEventListener("timeupdate", () => {
+  const d = film.duration || DURATION_FALLBACK;
+  const t = film.currentTime;
+
+  if (t >= INTRO_END) enterMain();
+  else if (t < INTRO_END - 0.5 && phase === "main") backToIntro();  // 手动拖回开场
+
+  const span = Math.max(0.001, d - segStart);
+  const k = Math.max(0, Math.min(1, (t - segStart) / span));
+  $("#progress i").style.width = (k * 100) + "%";
+  $("#skipintro").style.display = (phase === "intro" && t < INTRO_END - 0.3) ? "" : "none";
+
+  // 在结尾前一瞬跳回循环起点：不触发 ended，画面永远不会停在最后一帧
+  if (phase === "main" && t >= d - 0.08) {
+    const now = performance.now();
+    if (now - lastLoopSeek > 400) {
+      lastLoopSeek = now;
+      looping = true;
+      segStart = LOOP_START;
+      try { film.currentTime = LOOP_START; } catch (e) {}
+      if (film.paused) film.play().catch(() => {});
+    }
+  }
+});
+
+film.addEventListener("ended", () => {
+  // 兜底：万一 seek 未生效，也立刻续上
+  looping = true;
+  segStart = LOOP_START;
+  try { film.currentTime = LOOP_START; } catch (e) {}
+  film.play().catch(() => {});
+  document.body.classList.add("playing");
+});
+
+// 本地预览/自动化用：?auto=1 静音自动播放，?skip=1 跳到主画面附近
+// 仅在本机地址生效，发布后的线上链接无法用参数绕过密码门
+const LOCAL = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+if (LOCAL && params.has("auto")) setTimeout(() => startShow(true), 700);
+else if (LOCAL && params.has("skip")) {
+  gate.classList.add("hidden");
+  document.body.classList.add("playing");
+  soundOn = false; film.muted = true;
+  $("#sound").textContent = "音乐 关";
+  film.addEventListener("loadedmetadata", () => {
+    try { film.currentTime = Math.min(INTRO_END + 0.02, film.duration - 0.1); } catch (e) {}
+    enterMain();
+    film.play().catch(() => {});
+  }, { once: true });
+}
+</script>
+</body>
+</html>
